@@ -1,5 +1,5 @@
-import {useCallback, useRef, useState} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
 import Video, {type OnProgressData, type VideoRef} from 'react-native-video';
 import {WebView} from 'react-native-webview';
 
@@ -42,9 +42,11 @@ function FileVideoItem({
       (attachment?.path ? getImageUrl(attachment.path) : ''),
   );
   const [paused, setPaused] = useState(true);
+  const [showNativeControls, setShowNativeControls] = useState(false);
   const videoRef = useRef<VideoRef>(null);
   const positionRef = useRef(0);
   const pausedRef = useRef(true);
+  const fullscreenPendingRef = useRef(false);
 
   const getControls = useCallback((): SyncedMediaControls | null => {
     if (!fileSrc) {
@@ -86,6 +88,20 @@ function FileVideoItem({
       getControls,
     });
 
+  useEffect(() => {
+    if (!showNativeControls || !fullscreenPendingRef.current) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (!fullscreenPendingRef.current) {
+        return;
+      }
+      fullscreenPendingRef.current = false;
+      videoRef.current?.presentFullscreenPlayer();
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [showNativeControls]);
+
   if (!fileSrc) {
     return null;
   }
@@ -97,6 +113,26 @@ function FileVideoItem({
     notifyPlaybackChange(next, positionRef.current);
   };
 
+  const enterFullscreen = () => {
+    if (Platform.OS === 'android') {
+      // ExoPlayer only draws an exit control when its own controller is on.
+      fullscreenPendingRef.current = true;
+      setShowNativeControls(true);
+      return;
+    }
+    videoRef.current?.presentFullscreenPlayer();
+  };
+
+  const onPlaybackStateChanged = (event: {isPlaying: boolean}) => {
+    const nextPaused = !event.isPlaying;
+    if (pausedRef.current === nextPaused) {
+      return;
+    }
+    pausedRef.current = nextPaused;
+    setPaused(nextPaused);
+    notifyPlaybackChange(nextPaused, positionRef.current);
+  };
+
   return (
     <View style={styles.item}>
       <View style={styles.playerWrap}>
@@ -106,7 +142,14 @@ function FileVideoItem({
           style={styles.nativeVideo}
           paused={paused}
           resizeMode="contain"
-          controls={false}
+          controls={showNativeControls}
+          fullscreenAutorotate
+          fullscreenOrientation="all"
+          onPlaybackStateChanged={onPlaybackStateChanged}
+          onFullscreenPlayerDidDismiss={() => {
+            fullscreenPendingRef.current = false;
+            setShowNativeControls(false);
+          }}
           onProgress={(meta: OnProgressData) => {
             positionRef.current = meta.currentTime || 0;
           }}
@@ -118,23 +161,44 @@ function FileVideoItem({
           }}
           {...mediaProps}
         />
-        <View style={styles.videoOverlay}>
-          <Pressable style={styles.videoPlayBtn} onPress={togglePlay}>
-            <Text style={styles.videoPlayText}>
-              {paused ? `▶ ${t('common.play')}` : `⏸ ${t('common.pause')}`}
-            </Text>
-          </Pressable>
-          {isTeacher ? (
-            <SyncWithStudentsButton
-              active={syncOn}
-              onPress={() => {
-                void toggleSync();
-              }}
-            />
-          ) : null}
-        </View>
+        {showNativeControls ? null : (
+          <View style={styles.videoOverlay}>
+            <Pressable style={styles.videoPlayBtn} onPress={togglePlay}>
+              <Text style={styles.videoPlayText}>
+                {paused ? `▶ ${t('common.play')}` : `⏸ ${t('common.pause')}`}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={styles.fullscreenBtn}
+              onPress={enterFullscreen}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t('common.fullscreen')}>
+              <FullscreenGlyph />
+            </Pressable>
+            {isTeacher ? (
+              <SyncWithStudentsButton
+                active={syncOn}
+                onPress={() => {
+                  void toggleSync();
+                }}
+              />
+            ) : null}
+          </View>
+        )}
       </View>
       {!!video?.title && <Text style={styles.caption}>{video.title}</Text>}
+    </View>
+  );
+}
+
+function FullscreenGlyph() {
+  return (
+    <View style={styles.fsGlyph}>
+      <View style={[styles.fsCorner, styles.fsTL]} />
+      <View style={[styles.fsCorner, styles.fsTR]} />
+      <View style={[styles.fsCorner, styles.fsBL]} />
+      <View style={[styles.fsCorner, styles.fsBR]} />
     </View>
   );
 }
@@ -249,6 +313,30 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 15,
   },
+  fullscreenBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.9)',
+  },
+  fsGlyph: {
+    width: 16,
+    height: 16,
+  },
+  fsCorner: {
+    position: 'absolute',
+    width: 6,
+    height: 6,
+    borderColor: '#fff',
+  },
+  fsTL: {top: 0, left: 0, borderTopWidth: 2, borderLeftWidth: 2},
+  fsTR: {top: 0, right: 0, borderTopWidth: 2, borderRightWidth: 2},
+  fsBL: {bottom: 0, left: 0, borderBottomWidth: 2, borderLeftWidth: 2},
+  fsBR: {bottom: 0, right: 0, borderBottomWidth: 2, borderRightWidth: 2},
   webview: {
     width: '100%',
     height: 220,

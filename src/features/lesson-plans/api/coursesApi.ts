@@ -71,8 +71,9 @@ export async function saveCourse(payload: {
   image_id?: number;
   folder_id?: number | null;
   lesson_ids: number[];
+  removed_lesson_ids?: number[];
 }) {
-  const {id, lesson_ids, folder_id, ...rest} = payload;
+  const {id, lesson_ids, removed_lesson_ids, folder_id, ...rest} = payload;
   return postJson<{
     success?: boolean;
     message?: string;
@@ -85,6 +86,7 @@ export async function saveCourse(payload: {
       ...(id ? {id} : {}),
       ...(folder_id != null && !id ? {folder_id} : {}),
       lesson_ids: JSON.stringify(lesson_ids),
+      ...(id ? {removed_lesson_ids: removed_lesson_ids || []} : {}),
     },
   });
 }

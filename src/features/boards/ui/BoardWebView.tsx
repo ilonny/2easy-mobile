@@ -87,16 +87,19 @@ function buildBoardChromeInjectJs(hideBackToEdit: boolean) {
       }
     });
   }
-  /** Site BodyContainer survey CTA — not useful inside the native board WebView. */
-  function hideShareOpinion() {
+  /** Site promo plaques are not useful inside the native board WebView. */
+  function hideSitePromos() {
     try {
       localStorage.setItem('isSurveyShowed2', '1');
+      localStorage.setItem('pmTransferHintDismissed', '1');
     } catch (e) {}
     document.querySelectorAll('button').forEach(function (btn) {
       var text = (btn.textContent || '').replace(/\\s+/g, ' ').trim();
       if (
         text === 'Поделитесь мнением' ||
-        text === 'Share your opinion'
+        text === 'Share your opinion' ||
+        text.indexOf('ProgressMe/Edvibe') !== -1 ||
+        text.indexOf('ProgressMe/EdVibe') !== -1
       ) {
         var wrap = btn.parentElement;
         if (wrap) {
@@ -107,18 +110,12 @@ function buildBoardChromeInjectJs(hideBackToEdit: boolean) {
         }
       }
     });
-    document.querySelectorAll('iframe[src*="webask.io"]').forEach(function (el) {
-      var dialog = el.closest('[role="dialog"]') || el.parentElement;
-      if (dialog) {
-        dialog.style.setProperty('display', 'none', 'important');
-      }
-    });
   }
   function apply() {
     hideHeaderClose();
     hideBackToEditBtn();
     hideSiteChrome();
-    hideShareOpinion();
+    hideSitePromos();
   }
   if (!document.getElementById('rn-board-hide-close')) {
     var styleEl = document.createElement('style');
@@ -193,8 +190,9 @@ export function BoardWebView({boardId, catalog, onClose}: Props) {
     localStorage.setItem('token', ${tokenJson});
     localStorage.setItem('profile', ${JSON.stringify(profileJson)});
     localStorage.setItem('2easy-cookie-consent', '1');
-    // Suppress BodyContainer «Share your opinion» survey in the native board WebView.
+    // Suppress site promo plaques in the native board WebView.
     localStorage.setItem('isSurveyShowed2', '1');
+    localStorage.setItem('pmTransferHintDismissed', '1');
   } catch (e) {}
 })();
 true;

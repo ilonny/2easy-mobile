@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -71,6 +71,8 @@ export function CreateCourseModal({
   const [orderedLessons, setOrderedLessons] = useState<Lesson[]>([]);
   const [search, setSearch] = useState('');
   const [loadingLessons, setLoadingLessons] = useState(false);
+  const [lessonsReady, setLessonsReady] = useState(!isEdit);
+  const initialLessonIdsRef = useRef<number[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const keyboardHeight = useKeyboardBottomOffset(visible);
@@ -94,6 +96,8 @@ export function CreateCourseModal({
     setOrderedLessons([]);
     setSearch('');
     setError('');
+    setLessonsReady(!course?.id);
+    initialLessonIdsRef.current = [];
   }, [course]);
 
   useEffect(() => {
@@ -115,10 +119,19 @@ export function CreateCourseModal({
       setAllLessons(list);
       if (course?.id) {
         const current = await fetchCourseLessons(course.id);
+        const ids = current
+          .map(lesson => Number(lesson.id))
+          .filter(id => Number.isInteger(id) && id > 0);
+        initialLessonIdsRef.current = ids;
         setOrderedLessons(current);
+      } else {
+        initialLessonIdsRef.current = [];
       }
+      setLessonsReady(true);
     } catch {
       setAllLessons([]);
+      initialLessonIdsRef.current = [];
+      setLessonsReady(true);
     } finally {
       setLoadingLessons(false);
     }
@@ -184,6 +197,9 @@ export function CreateCourseModal({
       setStep(2);
       return;
     }
+    if (isEdit && !lessonsReady) {
+      return;
+    }
 
     setSaving(true);
     setError('');
@@ -200,6 +216,10 @@ export function CreateCourseModal({
         image_id = uploaded.attachments?.[0]?.id;
       }
 
+      const lessonIds = orderedLessons
+        .map(lesson => Number(lesson.id))
+        .filter(id => Number.isInteger(id) && id > 0);
+      const savedIds = new Set(lessonIds);
       const res = await saveCourse({
         ...(isEdit ? {id: course!.id} : {}),
         title: title.trim(),
@@ -207,7 +227,14 @@ export function CreateCourseModal({
         tags,
         ...(image_id != null ? {image_id} : {}),
         ...(folderId != null && !isEdit ? {folder_id: folderId} : {}),
-        lesson_ids: orderedLessons.map(lesson => Number(lesson.id)),
+        lesson_ids: lessonIds,
+        ...(isEdit
+          ? {
+              removed_lesson_ids: initialLessonIdsRef.current.filter(
+                id => !savedIds.has(id),
+              ),
+            }
+          : {}),
       });
       const courseId = Number(res?.createdCourse?.id || course?.id || 0);
       if (!res.success || !courseId) {
@@ -418,7 +445,7 @@ export function CreateCourseModal({
                 onPress={() => {
                   void onSubmitStep();
                 }}
-                loading={saving}
+                loading={saving || (isEdit && step > 0 && !lessonsReady)}
               />
               {step > 0 ? (
                 <Button

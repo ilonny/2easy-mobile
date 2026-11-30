@@ -75,10 +75,14 @@ export async function ensureTeacherLessonCopy(
 export async function resolveLessonSession(
   lessonId: number,
   sessionId?: number,
+  studentId?: number,
 ) {
   const qs = new URLSearchParams({lesson_id: String(lessonId)});
   if (sessionId) {
     qs.set('session_id', String(sessionId));
+  }
+  if (studentId) {
+    qs.set('student_id', String(studentId));
   }
   return getJson<{success?: boolean; session?: LessonSession; message?: string}>({
     path: `/lesson/session/resolve?${qs.toString()}`,

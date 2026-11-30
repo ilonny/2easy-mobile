@@ -262,7 +262,11 @@ export function LessonViewerScreen({
     let cancelled = false;
     void (async () => {
       try {
-        const result = await resolveLessonSession(lessonId, sessionIdProp);
+        const result = await resolveLessonSession(
+          lessonId,
+          sessionIdProp,
+          studentIdProp,
+        );
         if (cancelled || !result?.success || !result.session?.id) {
           return;
         }

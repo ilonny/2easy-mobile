@@ -660,17 +660,7 @@ function FlashCardsOne({
     });
   };
 
-  const drawNext = () => {
-    if (!canInteract || remaining.length <= 1 || drawing) {
-      return;
-    }
-    onPatch({
-      flipped: false,
-      cardIndex: (index + 1) % remaining.length,
-    });
-  };
-
-  const markKnown = () => {
+  const goNext = () => {
     if (!canInteract || !current || drawing) {
       return;
     }
@@ -698,15 +688,32 @@ function FlashCardsOne({
     });
   };
 
+  const goBack = () => {
+    if (!canInteract || drawing) {
+      return;
+    }
+    const knownIds = state.knownIds || [];
+    if (!knownIds.length) {
+      return;
+    }
+    const prevId = knownIds[knownIds.length - 1];
+    const nextKnown = knownIds.slice(0, -1);
+    const nextRemaining = order.filter(id => !nextKnown.includes(id));
+    const nextIndex = Math.max(0, nextRemaining.indexOf(prevId));
+    onPatch({
+      activeGame: 'flash-cards',
+      knownIds: nextKnown,
+      score: nextKnown.length,
+      total: items.length,
+      completed: false,
+      flipped: false,
+      cardIndex: nextIndex,
+    });
+  };
+
   if (!remaining.length) {
     return (
       <View style={styles.center}>
-        <Text style={styles.score}>
-          {fill(t('editor.miniGameDone'), {
-            known: items.length,
-            total: items.length,
-          })}
-        </Text>
         <Text style={styles.big}>{t('editor.miniGameAllPassed')}</Text>
         {canInteract ? (
           <Pressable style={styles.primaryBtn} onPress={restartAll}>
@@ -719,7 +726,9 @@ function FlashCardsOne({
 
   const deckBehind = Math.max(0, remaining.length - 1);
   const deckLayers = Math.min(Math.max(deckBehind, 1), 4);
-  const canDraw = canInteract && deckBehind > 0 && !drawing;
+  const canGoNext = canInteract && !!current && !drawing;
+  const canGoBack = canInteract && known.size > 0 && !drawing;
+  const canDraw = canGoNext && deckBehind > 0;
   const drawTranslate = drawAnim.interpolate({
     inputRange: [0, 1],
     outputRange: [-110, 0],
@@ -735,12 +744,6 @@ function FlashCardsOne({
 
   return (
     <View style={styles.center}>
-      <Text style={styles.score}>
-        {fill(t('editor.miniGameKnown'), {
-          known: known.size,
-          total: items.length,
-        })}
-      </Text>
       <View style={styles.flashDeckRow}>
         <Pressable
           style={[
@@ -748,11 +751,9 @@ function FlashCardsOne({
             deckBehind === 0 ? styles.flashDeckEmpty : null,
           ]}
           disabled={!canDraw}
-          onPress={drawNext}
+          onPress={goNext}
           accessibilityRole="button"
-          accessibilityLabel={fill(t('editor.miniGameCardCount'), {
-            total: deckBehind,
-          })}>
+          accessibilityLabel={t('editor.miniGameNext')}>
           {Array.from({length: deckLayers}).map((_, i) => (
             <View
               key={i}
@@ -765,13 +766,6 @@ function FlashCardsOne({
               ]}
             />
           ))}
-          {deckBehind > 0 ? (
-            <View style={styles.flashDeckBadgeWrap} pointerEvents="none">
-              <View style={styles.flashDeckBadge}>
-                <Text style={styles.flashDeckBadgeText}>{deckBehind}</Text>
-              </View>
-            </View>
-          ) : null}
         </Pressable>
         <Animated.View
           style={[
@@ -832,14 +826,14 @@ function FlashCardsOne({
       <View style={styles.row}>
         <Pressable
           style={styles.secondaryBtn}
-          disabled={!canInteract || drawing}
-          onPress={drawNext}>
+          disabled={!canGoBack}
+          onPress={goBack}>
           <Text style={styles.secondaryBtnText}>{t('editor.miniGameAgain')}</Text>
         </Pressable>
         <Pressable
           style={styles.primaryBtn}
-          disabled={!canInteract || !current || drawing}
-          onPress={markKnown}>
+          disabled={!canGoNext}
+          onPress={goNext}>
           <Text style={styles.primaryBtnText}>{t('editor.miniGameNext')}</Text>
         </Pressable>
         <Pressable
